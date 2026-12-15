@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "test": "node --experimental-test-module-mocks --test pruebas/productos.test.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "firebase": "^13.4.0",

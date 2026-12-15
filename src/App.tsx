@@ -1,91 +1,234 @@
-import { useEffect, useState } from 'react'
-import ProductoForm from './components/ProductoForm'
-import ProductoPaginacion from './components/ProductoPaginacion'
-import ProductoTabla from './components/ProductoTabla'
+
+import { useEffect, useState } from "react";
+import ProductForm from "./components/ProductForm";
+import ProductList from "./components/ProductList";
+import ConsultarProductos from "./components/ConsultarProductos";
+import ProductPagination from "./components/ProductPagination";
 import {
-  eliminarProducto,
-  observarProductos,
-  type ProductoGuardado,
-} from './services/ProductoServices'
-import './App.css'
+  IS_DEMO_MODE,
+  escucharProductos,
+  type Product,
+} from "./services/productService";
+import "./App.css";
 
-export default function App() {
-  const [productos, setProductos] = useState<ProductoGuardado[]>([])
-  const [editando, setEditando] = useState<ProductoGuardado>()
-  const [soloTecnologia, setSoloTecnologia] = useState(false)
-  const [cargando, setCargando] = useState(true)
-  const [errorConsulta, setErrorConsulta] = useState<Error>()
-  const [errorEliminar, setErrorEliminar] = useState('')
-  const [eliminando, setEliminando] = useState(false)
+type Seccion =
+  | "inicio"
+  | "registro"
+  | "inventario"
+  | "consultas"
+  | "paginacion";
 
-  useEffect(() => observarProductos(
-    soloTecnologia,
-    (resultado) => {
-      setProductos(resultado)
-      setCargando(false)
-    },
-    (error) => {
-      setErrorConsulta(error)
-      setCargando(false)
-    },
-  ), [soloTecnologia])
+function App() {
+  const [seccion, setSeccion] = useState<Seccion>("inicio");
+  const [productos, setProductos] = useState<Product[]>([]);
+  const [cargandoResumen, setCargandoResumen] = useState(true);
 
-  async function borrar(producto: ProductoGuardado) {
-    if (eliminando || !window.confirm(`¿Eliminar «${producto.nombre}»?`)) return
+  useEffect(() => {
+    const cancelar = escucharProductos(
+      (lista) => {
+        setProductos(lista);
+        setCargandoResumen(false);
+      },
+      () => {
+        setCargandoResumen(false);
+      }
+    );
 
-    setEliminando(true)
-    setErrorEliminar('')
-    try {
-      await eliminarProducto(producto.id)
-      setEditando((actual) => actual?.id === producto.id ? undefined : actual)
-    } catch {
-      setErrorEliminar('No se pudo eliminar el producto.')
-    } finally {
-      setEliminando(false)
-    }
-  }
+    return () => cancelar();
+  }, []);
+
+  const totalProductos = productos.length;
+  const totalUnidades = productos.reduce(
+    (acum, p) => acum + Number(p.stock || 0),
+    0
+  );
+  const valorInventario = productos.reduce(
+    (acum, p) => acum + Number(p.precio || 0) * Number(p.stock || 0),
+    0
+  );
+  const productosStockBajo = productos.filter(
+    (p) => Number(p.stock || 0) <= 5
+  );
+
+  const menu = [
+    { id: "inicio", icono: "⌂", nombre: "Dashboard" },
+    { id: "registro", icono: "+", nombre: "Registrar producto" },
+    { id: "inventario", icono: "▦", nombre: "Inventario" },
+    { id: "consultas", icono: "⌕", nombre: "Consultas" },
+    { id: "paginacion", icono: "☷", nombre: "Paginación" },
+  ];
+
+  const titulos: Record<Seccion, string> = {
+    inicio: "Dashboard",
+    registro: "Registrar producto",
+    inventario: "Gestión de inventario",
+    consultas: "Consultas de productos",
+    paginacion: "Productos paginados",
+  };
 
   return (
-    <main className="inventario">
-      <header className="inventario-cabecera">
-        <h1>MiniStock</h1>
-        <p>Sistema de inventario</p>
-      </header>
-      <ProductoForm
-        key={editando?.id ?? 'nuevo'}
-        producto={editando}
-        cancelar={editando ? () => setEditando(undefined) : undefined}
-      />
-      <section className="lista-productos" aria-labelledby="lista-titulo">
-        <h2 id="lista-titulo">Listado de productos</h2>
-        <label className="filtro-productos">
-          <input
-            type="checkbox"
-            checked={soloTecnologia}
-            onChange={(event) => {
-              setCargando(true)
-              setErrorConsulta(undefined)
-              setSoloTecnologia(event.currentTarget.checked)
-            }}
-          />
-          {' '}Solo Tecnología con stock disponible
-        </label>
-        {errorEliminar && <p role="alert">{errorEliminar}</p>}
-        {errorConsulta && <p role="alert">{errorConsulta.message}</p>}
-        {cargando && <p role="status">Cargando productos…</p>}
-        {!cargando && !errorConsulta && (
-          <ProductoTabla
-            productos={productos}
-            eliminando={eliminando}
-            onEditar={(producto) => {
-              setEditando(producto)
-              document.getElementById('registro-titulo')?.scrollIntoView()
-            }}
-            onEliminar={(producto) => void borrar(producto)}
-          />
-        )}
+    <main className="app-layout">
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <div className="brand-icon">M</div>
+          <div>
+            <h2>MINISTOCK</h2>
+            <span>INVENTORY SYSTEM</span>
+          </div>
+        </div>
+
+        <div className="sidebar-label">MENÚ PRINCIPAL</div>
+
+        <nav className="sidebar-nav">
+          {menu.map((item) => (
+            <button
+              key={item.id}
+              className={`nav-item ${
+                seccion === item.id ? "active" : ""
+              }`}
+              onClick={() => setSeccion(item.id as Seccion)}
+            >
+              <span className="nav-icon">{item.icono}</span>
+              {item.nombre}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="user-avatar">A</div>
+          <div>
+            <strong>Administrador</strong>
+            <span>Panel de control</span>
+          </div>
+        </div>
+      </aside>
+
+      <section className="main-content">
+        <header className="topbar">
+          <div>
+            <span className="breadcrumb">MINISTOCK / SISTEMA</span>
+            <h1>{titulos[seccion]}</h1>
+          </div>
+
+          <div className="system-status">
+            <span className="status-dot"></span>
+            {IS_DEMO_MODE ? "Modo Demo" : "Sistema activo"}
+          </div>
+        </header>
+
+        <div className="page-content">
+          {seccion === "inicio" && (
+            <section className="welcome-panel">
+              <span className="welcome-label">CENTRO DE CONTROL</span>
+              <h2>Bienvenido a MiniStock</h2>
+              <p>
+                Administra tus productos, consulta el inventario
+                y controla tus registros desde un solo lugar.
+              </p>
+
+              <button onClick={() => setSeccion("inventario")}>
+                Ver inventario →
+              </button>
+
+              <div className="kpi-grid">
+                <div className="kpi-card">
+                  <span>PRODUCTOS</span>
+                  <strong>{cargandoResumen ? "..." : totalProductos}</strong>
+                  <small>Registrados en catálogo</small>
+                </div>
+
+                <div className="kpi-card">
+                  <span>UNIDADES EN STOCK</span>
+                  <strong>{cargandoResumen ? "..." : totalUnidades}</strong>
+                  <small>Existencias totales</small>
+                </div>
+
+                <div className="kpi-card">
+                  <span>VALOR DEL INVENTARIO</span>
+                  <strong>
+                    {cargandoResumen
+                      ? "..."
+                      : `$${valorInventario.toFixed(2)}`}
+                  </strong>
+                  <small>Capital acumulado</small>
+                </div>
+
+                <div
+                  className={`kpi-card ${
+                    productosStockBajo.length > 0 ? "kpi-warning" : ""
+                  }`}
+                >
+                  <span>STOCK BAJO (≤ 5)</span>
+                  <strong>
+                    {cargandoResumen ? "..." : productosStockBajo.length}
+                  </strong>
+                  <small>Requieren reposición</small>
+                </div>
+              </div>
+
+              {!cargandoResumen && productosStockBajo.length > 0 && (
+                <div className="low-stock-alert">
+                  <div>
+                    <strong>Alerta de inventario bajo:</strong>{" "}
+                    {productosStockBajo
+                      .slice(0, 4)
+                      .map((p) => `${p.nombre} (${p.stock})`)
+                      .join(", ")}
+                    {productosStockBajo.length > 4 &&
+                      ` y ${productosStockBajo.length - 4} más`}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSeccion("inventario")}
+                  >
+                    Revisar →
+                  </button>
+                </div>
+              )}
+
+              <div className="welcome-grid">
+                <button onClick={() => setSeccion("registro")}>
+                  <span>＋</span>
+                  <strong>Registrar producto</strong>
+                  <small>Agregar un nuevo producto</small>
+                </button>
+
+                <button onClick={() => setSeccion("inventario")}>
+                  <span>▦</span>
+                  <strong>Inventario</strong>
+                  <small>Consultar y administrar productos</small>
+                </button>
+
+                <button onClick={() => setSeccion("consultas")}>
+                  <span>⌕</span>
+                  <strong>Consultas</strong>
+                  <small>Buscar productos por filtros</small>
+                </button>
+
+                <button onClick={() => setSeccion("paginacion")}>
+                  <span>☷</span>
+                  <strong>Paginación</strong>
+                  <small>Visualizar productos por páginas</small>
+                </button>
+              </div>
+            </section>
+          )}
+
+          {seccion === "registro" && <ProductForm />}
+
+          {seccion === "inventario" && <ProductList />}
+
+          {seccion === "consultas" && <ConsultarProductos />}
+
+          {seccion === "paginacion" && <ProductPagination />}
+        </div>
+
+        <footer className="main-footer">
+          MINISTOCK © 2026 · Sistema de gestión de inventario
+        </footer>
       </section>
-      <ProductoPaginacion />
     </main>
-  )
+  );
 }
+
+export default App;
